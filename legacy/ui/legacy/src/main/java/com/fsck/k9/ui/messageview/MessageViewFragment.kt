@@ -135,6 +135,10 @@ class MessageViewFragment :
         registerForActivityResult(CreateDocumentResultContract()) { documentUri ->
             onCreateDocumentResult(documentUri)
         }
+    private val exportEmlLauncher: ActivityResultLauncher<CreateDocumentResultContract.Input> =
+        registerForActivityResult(CreateDocumentResultContract()) { documentUri ->
+            onExportEmlResult(documentUri)
+        }
     private val openDocumentTreeLauncher: ActivityResultLauncher<Uri?> =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { directoryUri ->
             onOpenDocumentTreeResult(directoryUri)
@@ -175,9 +179,6 @@ class MessageViewFragment :
     private var currentAttachmentViewInfo: AttachmentViewInfo? = null
     private var isDeleteMenuItemDisabled: Boolean = false
     private var wasMessageMarkedAsOpened: Boolean = false
-
-    // Tracks whether the current Create Document flow is for exporting EML (and not for attachments)
-    private var pendingEmlExport: Boolean = false
 
     private var isActive: Boolean = false
 
@@ -847,26 +848,25 @@ class MessageViewFragment :
         if (uri == null) return
         require(uri.scheme == ContentResolver.SCHEME_CONTENT) { "content: URI required" }
 
-        if (pendingEmlExport) {
-            // Handle EML export via exporter and reset flag regardless of outcome
-            val exportUri = uri
-            pendingEmlExport = false
-            viewLifecycleOwner.lifecycleScope.launch {
-                val ctx = requireContext()
-                val rawUri = RawMessageProvider.getRawMessageUri(messageReference)
-                val result = messageExporter.export(
-                    sourceUri = rawUri.toKmpUri(),
-                    destinationUri = exportUri.toKmpUri(),
-                )
-                if (result.isFailure) {
-                    Toast.makeText(ctx, R.string.message_view_status_attachment_not_saved, Toast.LENGTH_LONG).show()
-                }
-            }
-            return
-        }
-
         currentAttachmentViewInfo?.let {
             createAttachmentController(it).saveAttachmentTo(lifecycleScope, uri)
+        }
+    }
+
+    private fun onExportEmlResult(uri: Uri?) {
+        if (uri == null) return
+        require(uri.scheme == ContentResolver.SCHEME_CONTENT) { "content: URI required" }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            val ctx = requireContext()
+            val rawUri = RawMessageProvider.getRawMessageUri(messageReference)
+            val result = messageExporter.export(
+                sourceUri = rawUri.toKmpUri(),
+                destinationUri = uri.toKmpUri(),
+            )
+            if (result.isFailure) {
+                Toast.makeText(ctx, R.string.message_view_status_attachment_not_saved, Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -915,8 +915,6 @@ class MessageViewFragment :
     }
 
     private fun onExportEml() {
-        // Mark this flow as an EML export so the result handler doesn't touch attachment logic
-        pendingEmlExport = true
         val subject = message?.subject ?: ""
         val dateMillis = (message?.sentDate ?: message?.internalDate)?.time
         val localDateTime = if (dateMillis != null) {
@@ -929,7 +927,7 @@ class MessageViewFragment :
         }
         val suggestedName = fileNameSuggester.suggestFileName(subject, localDateTime, "eml")
         try {
-            createDocumentLauncher.launch(
+            exportEmlLauncher.launch(
                 input = CreateDocumentResultContract.Input(
                     title = suggestedName,
                     mimeType = "message/rfc822",
