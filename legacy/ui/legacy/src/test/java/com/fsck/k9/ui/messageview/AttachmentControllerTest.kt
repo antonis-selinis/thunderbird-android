@@ -53,6 +53,11 @@ class AttachmentControllerTest : RobolectricTest() {
         42L,
     )
 
+    // FileProvider doesn't support Windows paths, so creating real temporary URIs would fail there.
+    private val fakeTempUriCreator = AttachmentTempUriCreator { context, _, displayName ->
+        "content://${context.packageName}.tempfileprovider/$displayName".toUri()
+    }
+
     @Before
     fun setUp() {
         startKoin {
@@ -92,12 +97,8 @@ class AttachmentControllerTest : RobolectricTest() {
             attachment = fakeAttachment,
             ioDispatcher = UnconfinedTestDispatcher(),
             logger = logger,
+            tempUriCreator = fakeTempUriCreator,
         )
-        val fileContent = "This is test data".toByteArray()
-        val inputStream = ByteArrayInputStream(fileContent)
-        val contentResolverShadow = shadowOf(context.contentResolver)
-
-        contentResolverShadow.registerInputStream("content://internal/path".toUri(), inputStream)
 
         // Act
         fakeAttachmentController.viewAttachment(this)
@@ -156,7 +157,6 @@ class AttachmentControllerTest : RobolectricTest() {
         // Arrange
         val application = ApplicationProvider.getApplicationContext<Application>()
         val shadowApplication = shadowOf(application)
-        val contentResolverShadow = shadowOf(context.contentResolver)
         val internalUri = "content://internal/path".toUri()
 
         val thisAttachment = AttachmentViewInfo(
@@ -176,11 +176,8 @@ class AttachmentControllerTest : RobolectricTest() {
             attachment = thisAttachment,
             ioDispatcher = UnconfinedTestDispatcher(),
             logger = logger,
+            tempUriCreator = fakeTempUriCreator,
         )
-
-        val fileContent = "This is test data".toByteArray()
-        val inputStream = ByteArrayInputStream(fileContent)
-        contentResolverShadow.registerInputStream(internalUri, inputStream)
 
         // Act
         controller.viewAttachment(this)

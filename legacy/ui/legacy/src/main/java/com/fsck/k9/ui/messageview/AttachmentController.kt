@@ -11,7 +11,6 @@ import app.k9mail.legacy.message.controller.SimpleMessagingListener
 import com.fsck.k9.mail.Message
 import com.fsck.k9.mail.Part
 import com.fsck.k9.mailstore.AttachmentViewInfo
-import com.fsck.k9.provider.AttachmentTempFileProvider
 import com.fsck.k9.ui.R
 import java.io.IOException
 import kotlin.coroutines.resume
@@ -33,7 +32,8 @@ class AttachmentController internal constructor(
     private val attachmentDisplayController: AttachmentDisplayController,
     private val attachment: AttachmentViewInfo,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val logger: Logger
+    private val logger: Logger,
+    private val tempUriCreator: AttachmentTempUriCreator = DefaultAttachmentTempUriCreator,
 ) {
     private val viewIntentFinder: ViewIntentFinder = ViewIntentFinder(context)
 
@@ -178,7 +178,7 @@ class AttachmentController internal constructor(
     @WorkerThread
     private fun getBestViewIntent(): Intent? {
         return try {
-            val intentDataUri = AttachmentTempFileProvider.createTempUriForContentUri(
+            val intentDataUri = tempUriCreator.create(
                 context,
                 attachment.internalUri,
                 attachment.displayName,
