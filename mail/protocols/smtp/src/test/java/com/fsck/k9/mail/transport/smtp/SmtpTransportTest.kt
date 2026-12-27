@@ -810,6 +810,68 @@ class SmtpTransportTest {
     }
 
     @Test
+    fun `sendMessage() should use extensions only advertised after STARTTLS`() {
+        val message = createMessageWithUnicodeRecipient()
+        val server = createServerAndSetupForStartTls(
+            extensionsBeforeTls = emptyList(),
+            extensionsAfterTls = listOf("8BITMIME", "SMTPUTF8", "PIPELINING", "ENHANCEDSTATUSCODES"),
+        ).apply {
+            expect("MAIL FROM:<user@localhost> SMTPUTF8 BODY=8BITMIME")
+            expect("RCPT TO:<user2@dømi.example>")
+            output("250 2.1.0 OK")
+            output("250 2.1.5 OK")
+            expect("DATA")
+            output("354 End data with <CR><LF>.<CR><LF>")
+            expect("[message data]")
+            expect(".")
+            output("250 2.0.0 OK: queued as 12345")
+            expect("QUIT")
+            output("221 2.0.0 BYE")
+            closeConnection()
+        }
+        val transport = startServerAndCreateSmtpTransport(
+            server,
+            connectionSecurity = ConnectionSecurity.STARTTLS_REQUIRED,
+        )
+
+        transport.sendMessage(message)
+
+        server.verifyConnectionClosed()
+        server.verifyInteractionCompleted()
+    }
+
+    @Test
+    fun `sendMessage() should ignore extensions only advertised before STARTTLS`() {
+        val message = createDefaultMessage()
+        val server = createServerAndSetupForStartTls(
+            extensionsBeforeTls = listOf("8BITMIME", "SMTPUTF8", "PIPELINING", "ENHANCEDSTATUSCODES"),
+            extensionsAfterTls = emptyList(),
+        ).apply {
+            expect("MAIL FROM:<user@localhost>")
+            output("250 OK")
+            expect("RCPT TO:<user2@localhost>")
+            output("250 OK")
+            expect("DATA")
+            output("354 End data with <CR><LF>.<CR><LF>")
+            expect("[message data]")
+            expect(".")
+            output("250 OK: queued as 12345")
+            expect("QUIT")
+            output("221 BYE")
+            closeConnection()
+        }
+        val transport = startServerAndCreateSmtpTransport(
+            server,
+            connectionSecurity = ConnectionSecurity.STARTTLS_REQUIRED,
+        )
+
+        transport.sendMessage(message)
+
+        server.verifyConnectionClosed()
+        server.verifyInteractionCompleted()
+    }
+
+    @Test
     fun `sendMessage() without pipelining`() {
         val message = createDefaultMessage()
         val server = createServerAndSetupForPlainAuthentication().apply {
@@ -1002,6 +1064,32 @@ class SmtpTransportTest {
                 output("250-$extension")
             }
 
+            output("250 AUTH LOGIN PLAIN CRAM-MD5")
+            expect("AUTH PLAIN AHVzZXIAcGFzc3dvcmQ=")
+            output("235 2.7.0 Authentication successful")
+        }
+    }
+
+    private fun createServerAndSetupForStartTls(
+        extensionsBeforeTls: List<String>,
+        extensionsAfterTls: List<String>,
+    ): MockSmtpServer {
+        return MockSmtpServer().apply {
+            output("220 localhost Simple Mail Transfer Service Ready")
+            expect("EHLO " + SMTP_HELLO_NAME)
+            output("250-localhost Hello " + SMTP_HELLO_NAME)
+            for (extension in extensionsBeforeTls) {
+                output("250-$extension")
+            }
+            output("250 STARTTLS")
+            expect("STARTTLS")
+            output("220 Ready to start TLS")
+            startTls()
+            expect("EHLO " + SMTP_HELLO_NAME)
+            output("250-localhost Hello " + SMTP_HELLO_NAME)
+            for (extension in extensionsAfterTls) {
+                output("250-$extension")
+            }
             output("250 AUTH LOGIN PLAIN CRAM-MD5")
             expect("AUTH PLAIN AHVzZXIAcGFzc3dvcmQ=")
             output("235 2.7.0 Authentication successful")

@@ -112,10 +112,7 @@ class SmtpTransport(
 
             var extensions = sendHello(SMTP_HELLO_NAME)
 
-            is8bitEncodingAllowed = extensions.containsKey("8BITMIME")
-            areUnicodeAddressesAllowed = extensions.containsKey("SMTPUTF8")
-            isEnhancedStatusCodesProvided = extensions.containsKey("ENHANCEDSTATUSCODES")
-            isPipeliningSupported = extensions.containsKey("PIPELINING")
+            updateSupportedExtensions(extensions)
 
             if (connectionSecurity == ConnectionSecurity.STARTTLS_REQUIRED) {
                 if (extensions.containsKey("STARTTLS")) {
@@ -134,6 +131,9 @@ class SmtpTransport(
 
                     // Now resend the EHLO. Required by RFC2487 Sec. 5.2, and more specifically, Exim.
                     extensions = sendHello(SMTP_HELLO_NAME)
+
+                    // Extensions advertised before the TLS negotiation must be discarded. See RFC 3207, section 4.2.
+                    updateSupportedExtensions(extensions)
                     secureConnection = true
                 } else {
                     throw MissingCapabilityException("STARTTLS")
@@ -219,6 +219,13 @@ class SmtpTransport(
             close()
             throw MessagingException("Unable to open connection to SMTP server.", e)
         }
+    }
+
+    private fun updateSupportedExtensions(extensions: Map<String, List<String>>) {
+        is8bitEncodingAllowed = extensions.containsKey("8BITMIME")
+        areUnicodeAddressesAllowed = extensions.containsKey("SMTPUTF8")
+        isEnhancedStatusCodesProvided = extensions.containsKey("ENHANCEDSTATUSCODES")
+        isPipeliningSupported = extensions.containsKey("PIPELINING")
     }
 
     private fun connect(): Socket {
