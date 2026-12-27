@@ -884,7 +884,7 @@ internal class RealImapFolder(
 
     @Throws(MessagingException::class)
     private fun parseBodyStructure(bs: ImapList, part: Part, id: String) {
-        if (bs[0] is ImapList) {
+        if (bs.isList(0)) {
             // This is a multipart
             val mp = MimeMultipart.newInstance()
             for (i in bs.indices) {
@@ -925,6 +925,8 @@ internal class RealImapFolder(
              *  9|10  body language (unused)
              * 10|11  body location (unused)
              */
+            checkBodyStructureFields(bs)
+
             val type = bs.getString(0)
             val subType = bs.getString(1)
             val mimeType = "$type/$subType".lowercase()
@@ -953,6 +955,8 @@ internal class RealImapFolder(
             contentType.append(mimeType)
 
             if (bodyParams != null) {
+                checkBodyStructureParameters(bodyParams)
+
                 // If there are body params we might be able to get some more information out of them.
                 for (i in bodyParams.indices step 2) {
                     val paramName = bodyParams.getString(i)
@@ -974,11 +978,15 @@ internal class RealImapFolder(
 
             val contentDisposition = StringBuilder()
             if (bodyDisposition != null && !bodyDisposition.isEmpty()) {
+                checkBodyStructure(bodyDisposition.isString(0)) { "disposition type is not a string" }
+
                 if (!"NIL".equals(bodyDisposition.getString(0), ignoreCase = true)) {
                     contentDisposition.append(bodyDisposition.getString(0).lowercase())
                 }
                 if (bodyDisposition.size > 1 && bodyDisposition[1] is ImapList) {
                     val bodyDispositionParams = bodyDisposition.getList(1)
+                    checkBodyStructureParameters(bodyDispositionParams)
+
                     // If there is body disposition information we can pull some more information
                     // about the attachment out.
                     for (i in bodyDispositionParams.indices step 2) {
@@ -1007,6 +1015,24 @@ internal class RealImapFolder(
 
             part.serverExtra = id
         }
+    }
+
+    private fun checkBodyStructureFields(bs: ImapList) {
+        val hasRequiredFields = bs.isString(0) &&
+            bs.isString(1) &&
+            bs.isString(BODY_STRUCTURE_ENCODING_INDEX) &&
+            bs.isString(BODY_STRUCTURE_SIZE_INDEX)
+        checkBodyStructure(hasRequiredFields) { "missing required field" }
+        checkBodyStructure(bs.getString(BODY_STRUCTURE_SIZE_INDEX).toIntOrNull() != null) { "invalid body size" }
+    }
+
+    private fun checkBodyStructureParameters(parameters: ImapList) {
+        val areNameValuePairs = parameters.size % 2 == 0 && parameters.indices.all { parameters.isString(it) }
+        checkBodyStructure(areNameValuePairs) { "invalid parameter list" }
+    }
+
+    private inline fun checkBodyStructure(isValid: Boolean, lazyMessage: () -> String) {
+        if (!isValid) throw MessagingException("Malformed BODYSTRUCTURE: ${lazyMessage()}")
     }
 
     /**
@@ -1318,6 +1344,8 @@ internal class RealImapFolder(
                 return SimpleDateFormat("dd-MMM-yyyy", Locale.US)
             }
         }
+        private const val BODY_STRUCTURE_ENCODING_INDEX = 5
+        private const val BODY_STRUCTURE_SIZE_INDEX = 6
     }
 }
 

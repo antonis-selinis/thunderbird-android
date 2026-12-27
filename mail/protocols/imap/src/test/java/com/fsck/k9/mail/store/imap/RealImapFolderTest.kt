@@ -963,6 +963,56 @@ class RealImapFolderTest {
     }
 
     @Test
+    fun `fetch() with BODYSTRUCTURE missing required fields should ignore structure of that message only`() = runTest {
+        testMalformedBodyStructureIsIgnored(
+            malformedBodyStructure = """("APPLICATION" "PDF" ("NAME" "7" "przez"))""",
+        )
+    }
+
+    @Test
+    fun `fetch() with malformed part in multipart BODYSTRUCTURE should ignore structure of that message only`() =
+        runTest {
+            testMalformedBodyStructureIsIgnored(
+                malformedBodyStructure = """(("TEXT" "PLAIN" NIL NIL NIL "7BIT" 10 1)""" +
+                    """("APPLICATION" "PDF" ("NAME" "7" "przez")) "MIXED")""",
+            )
+        }
+
+    @Test
+    fun `fetch() with body parameter without value should ignore structure of that message only`() = runTest {
+        testMalformedBodyStructureIsIgnored(
+            malformedBodyStructure = """("APPLICATION" "PDF" ("NAME" "7" "przez") NIL NIL "BASE64" 100)""",
+        )
+    }
+
+    @Test
+    fun `fetch() with disposition parameter without value should ignore structure of that message only`() = runTest {
+        testMalformedBodyStructureIsIgnored(
+            malformedBodyStructure = """("APPLICATION" "PDF" NIL NIL NIL "BASE64" 100 NIL """ +
+                """("ATTACHMENT" ("FILENAME" "7" "przez")) NIL)""",
+        )
+    }
+
+    @Test
+    fun `fetch() with non-numeric body size should ignore structure of that message only`() = runTest {
+        testMalformedBodyStructureIsIgnored(
+            malformedBodyStructure = """("APPLICATION" "PDF" NIL NIL NIL "BASE64" "InPost")""",
+        )
+    }
+
+    @Test
+    fun `fetch() with list instead of body encoding should ignore structure of that message only`() = runTest {
+        testMalformedBodyStructureIsIgnored(
+            malformedBodyStructure = """("APPLICATION" "PDF" NIL NIL NIL ("BASE64") 100)""",
+        )
+    }
+
+    @Test
+    fun `fetch() with empty BODYSTRUCTURE should ignore structure of that message only`() = runTest {
+        testMalformedBodyStructureIsIgnored(malformedBodyStructure = "()")
+    }
+
+    @Test
     fun `fetch() with simple content type parameter`() = runTest {
         testHeaderFromBodyStructure(
             bodyStructure = """("text" "plain" ("name" "token") NIL NIL "7bit" 42 23)""",
@@ -1813,6 +1863,26 @@ class RealImapFolderTest {
         val imapResponses = createImapResponseList(*responses)
         whenever(imapConnection.executeCommandWithIdSet(eq(Commands.UID_MOVE), anyString(), anySet()))
             .thenReturn(imapResponses)
+    }
+
+    private suspend fun testMalformedBodyStructureIsIgnored(malformedBodyStructure: String) {
+        val folder = createFolder("Folder")
+        prepareImapFolderForOpen(OpenMode.READ_ONLY)
+        folder.open(OpenMode.READ_ONLY)
+        whenever(imapConnection.readResponse(anyOrNull()))
+            .thenReturn(createImapResponse("* 1 FETCH (BODYSTRUCTURE $malformedBodyStructure UID 1)"))
+            .thenReturn(
+                createImapResponse("* 2 FETCH (BODYSTRUCTURE (\"TEXT\" \"PLAIN\" NIL NIL NIL \"7BIT\" 2279 48) UID 2)"),
+            )
+            .thenReturn(createImapResponse("x OK"))
+        val malformedMessage = ImapMessage("1")
+        val validMessage = ImapMessage("2")
+        val fetchProfile = createFetchProfile(FetchProfile.Item.STRUCTURE)
+
+        folder.fetch(listOf(malformedMessage, validMessage), fetchProfile, null, MAX_DOWNLOAD_SIZE)
+
+        assertThat(malformedMessage.body).isNull()
+        assertThat(validMessage.getHeader(MimeHeader.HEADER_CONTENT_TYPE)).containsExactly("text/plain")
     }
 
     private suspend fun testHeaderFromBodyStructure(
