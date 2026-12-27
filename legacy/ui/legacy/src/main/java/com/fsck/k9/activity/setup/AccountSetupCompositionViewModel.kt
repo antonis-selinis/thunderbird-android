@@ -151,6 +151,9 @@ internal class AccountSetupCompositionViewModel(
         val previewContent = takeUnless { it.isNullOrBlank() }
             ?: resources.stringResource(R.string.account_settings_signature_preview_empty)
 
-        return legacyIdentitySignatureWebViewConfigurator.buildSignatureHtmlPreviewText(signature = previewContent)
+        return legacyIdentitySignatureWebViewConfigurator.buildSignatureHtmlPreviewText(
+            signature = previewContent,
+            isHtml = true,
+        )
     }
 }

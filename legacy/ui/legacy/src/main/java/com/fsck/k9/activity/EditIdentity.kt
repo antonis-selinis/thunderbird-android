@@ -80,6 +80,7 @@ class EditIdentity : BaseActivity() {
             lifecycle = lifecycle,
             webview = findViewById(R.id.signature_html_preview),
             signatureEditText = signature,
+            signatureIsHtmlCheckBox = signatureIsHtml,
         )
 
         description.setText(identity.description)
