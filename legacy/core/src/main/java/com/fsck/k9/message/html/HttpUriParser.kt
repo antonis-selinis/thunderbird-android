@@ -290,8 +290,17 @@ internal class HttpUriParser : UriParser {
         private const val SUB_DELIM = "!$&'()*+,;="
         private const val CLAUSE_PUNCTUATION = ",;:'\""
         private val SCHEME_REGEX = "(https?|rtsp)://".toRegex(RegexOption.IGNORE_CASE)
+
+        // Letters, combining marks, and digits of any script. This includes ASCII letters and digits.
+        private const val UNICODE_CHARS = "\\p{L}\\p{M}\\p{N}"
+        private const val UNICODE_LABEL = "[$UNICODE_CHARS](?:[$UNICODE_CHARS-]*[$UNICODE_CHARS])?"
+        private const val ASCII_LABEL = "[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+        private const val NON_ASCII_LABEL = "(?:(?![a-z0-9])[$UNICODE_CHARS])+"
+
+        // The last label must not mix ASCII and non-ASCII characters. No top-level domain does that, and some scripts
+        // don't separate words with spaces. So in "https://domain.example请点击" the URL ends after "example".
         private val DOMAIN_REGEX =
-            "[\\da-z](?:[\\da-z-]*[\\da-z])*(?:\\.[\\da-z](?:[\\da-z-]*[\\da-z])*)*(?::(\\d{0,5}))?"
+            "(?:$UNICODE_LABEL\\.)*(?:$ASCII_LABEL|$NON_ASCII_LABEL)(?::(\\d{0,5}))?"
                 .toRegex(RegexOption.IGNORE_CASE)
         private val IPv4_REGEX = "(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})(:(\\d{0,5}))?".toRegex()
     }

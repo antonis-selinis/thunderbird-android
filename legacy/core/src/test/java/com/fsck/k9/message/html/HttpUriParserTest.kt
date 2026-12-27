@@ -43,6 +43,58 @@ class HttpUriParserTest {
     }
 
     @Test
+    fun `domain containing accented character`() {
+        assertValidUri("https://lescanadiens.littératieeniapourtous.ca/")
+    }
+
+    @Test
+    fun `domain containing accented character as combining mark`() {
+        assertValidUri("https://litte\u0301ratie.example/")
+    }
+
+    @Test
+    fun `domain with label starting and ending with non-ASCII character`() {
+        assertValidUri("https://éxamplé.example:8080/path?query#fragment")
+    }
+
+    @Test
+    fun `domain with non-ASCII top-level domain`() {
+        assertValidUri("https://пример.рф/")
+    }
+
+    @Test
+    fun `domain containing non-ASCII character without path`() {
+        assertValidUri("https://münchen.example")
+    }
+
+    @Test
+    fun `domain containing non-ASCII character at end of sentence`() {
+        val text = "See https://münchen.example."
+
+        val uriMatch = parser.parseUri(text, 4)
+
+        assertUriMatch("https://münchen.example", uriMatch, 4)
+    }
+
+    @Test
+    fun `domain directly followed by text in script without word separators`() {
+        val text = "https://domain.example请点击"
+
+        val uriMatch = parser.parseUri(text, 0)
+
+        assertUriMatch("https://domain.example", uriMatch)
+    }
+
+    @Test
+    fun `domain directly followed by ideographic full stop`() {
+        val text = "https://domain.example。"
+
+        val uriMatch = parser.parseUri(text, 0)
+
+        assertUriMatch("https://domain.example", uriMatch)
+    }
+
+    @Test
     fun `domain with trailing slash`() {
         assertValidUri("http://www.google.com/")
     }
